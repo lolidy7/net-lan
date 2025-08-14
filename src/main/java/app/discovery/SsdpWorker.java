@@ -37,6 +37,7 @@ public class SsdpWorker implements Runnable {
             byte[] query = buildSsdpQuery();
             DatagramPacket packet = new DatagramPacket(query, query.length,
                     InetAddress.getByName("239.255.255.250"), 1900);
+            System.out.println("[DEBUG] SSDP: Probing 239.255.255.250:1900"); System.out.flush();
             socket.send(packet);
             byte[] buf = new byte[1024];
             while (running) {
@@ -44,6 +45,7 @@ public class SsdpWorker implements Runnable {
                 try {
                     socket.receive(response);
                     String resp = new String(response.getData(), 0, response.getLength());
+                    System.out.println("[DEBUG] SSDP: Response from " + response.getAddress() + ":\n" + resp); System.out.flush();
                     // Minimal parse: get LOCATION and SERVER headers
                     String location = extractHeader(resp, "LOCATION");
                     String server = extractHeader(resp, "SERVER");
@@ -59,10 +61,13 @@ public class SsdpWorker implements Runnable {
                     ));
                     registry.addOrUpdateDevice(device);
                 } catch (SocketTimeoutException e) {
-                    // Timeout, continue
+                    System.out.println("[DEBUG] SSDP: Socket timeout waiting for response"); System.out.flush();
+                } catch (Exception e) {
+                    System.out.println("[DEBUG] SSDP: Error receiving response: " + e); System.out.flush();
                 }
             }
         } catch (Exception e) {
+            System.out.println("[DEBUG] SSDP: Fatal error: " + e); System.out.flush();
             e.printStackTrace();
         }
     }

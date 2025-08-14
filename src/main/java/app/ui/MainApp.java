@@ -1,6 +1,7 @@
 package app.ui;
 
 import app.discovery.DiscoveryManager;
+import app.util.NetUtil;
 import app.model.Device;
 import app.model.Service;
 import javafx.application.Application;
@@ -22,9 +23,15 @@ public class MainApp extends Application {
     private final ObservableList<Device> deviceList = FXCollections.observableArrayList();
     private final DiscoveryManager discoveryManager = new DiscoveryManager();
     private final Label statusLabel = new Label("Idle");
+    private final ObservableList<NetUtil.InterfaceInfo> interfaces = FXCollections.observableArrayList();
+    private final ComboBox<NetUtil.InterfaceInfo> interfaceCombo = new ComboBox<>(interfaces);
 
     @Override
     public void start(Stage primaryStage) {
+        interfaces.setAll(NetUtil.getUsableInterfaces());
+        if (!interfaces.isEmpty()) {
+            interfaceCombo.getSelectionModel().select(0);
+        }
         TableView<Device> table = new TableView<>(deviceList);
     TableColumn<Device, String> nameCol = new TableColumn<>("Name");
     nameCol.setCellValueFactory(data -> new javafx.beans.property.SimpleStringProperty(data.getValue().getName()));
@@ -38,12 +45,22 @@ public class MainApp extends Application {
     servicesCol.setCellValueFactory(data -> new javafx.beans.property.SimpleStringProperty(
         data.getValue().getServices().stream().map(Service::getType).collect(Collectors.joining(", "))
     ));
+    nameCol.setSortable(false);
+    ipCol.setSortable(false);
+    macCol.setSortable(false);
+    servicesCol.setSortable(false);
     table.getColumns().addAll(nameCol, ipCol, macCol, servicesCol);
 
         Button refreshBtn = new Button("Refresh");
         refreshBtn.setOnAction(e -> triggerScan());
 
-        HBox toolbar = new HBox(10, refreshBtn);
+        interfaceCombo.setPromptText("Select network...");
+        interfaceCombo.setMinWidth(250);
+        interfaceCombo.valueProperty().addListener((obs, oldV, newV) -> {
+            if (newV != null) triggerScan();
+        });
+
+        HBox toolbar = new HBox(10, new Label("Interface:"), interfaceCombo, refreshBtn);
         toolbar.setPadding(new Insets(10));
 
         BorderPane root = new BorderPane();
@@ -61,12 +78,24 @@ public class MainApp extends Application {
     }
 
     private void triggerScan() {
-        statusLabel.setText("Scanning...");
+        NetUtil.InterfaceInfo selected = interfaceCombo.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            statusLabel.setText("No network selected");
+            return;
+        }
+    System.out.println("[DEBUG] Network interface chosen: " + selected.displayName + " (" + selected.subnet + ")"); System.out.flush();
+        statusLabel.setText("Scanning on " + selected.subnet + "...");
         deviceList.clear();
         new Thread(() -> {
             discoveryManager.getRegistry().clear();
-            discoveryManager.start();
-            try { Thread.sleep(3000); } catch (InterruptedException ignored) {}
+            // Pass selected interface's address to MdnsWorker
+            discoveryManager.setMdnsWorker(new app.discovery.MdnsWorker(selected.address));
+            // Parse subnet and prefix
+            String[] subnetParts = selected.subnet.split("/");
+            String subnet = subnetParts[0];
+            int prefix = Integer.parseInt(subnetParts[1]);
+            discoveryManager.start(subnet, prefix);
+            try { Thread.sleep(5000); } catch (InterruptedException ignored) {}
             discoveryManager.stop();
             List<Device> found = List.copyOf(discoveryManager.getRegistry().getDevices());
             Platform.runLater(() -> {
