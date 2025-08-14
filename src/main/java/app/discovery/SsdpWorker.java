@@ -7,9 +7,18 @@ import java.util.concurrent.*;
  * Minimal SSDP worker using pure Java UDP multicast.
  * Sends M-SEARCH and prints responses.
  */
+import app.model.Device;
+import app.model.Service;
+import java.util.Collections;
+
 public class SsdpWorker implements Runnable {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile boolean running = false;
+    private final DeviceRegistry registry;
+
+    public SsdpWorker(DeviceRegistry registry) {
+        this.registry = registry;
+    }
 
     public void start() {
         running = true;
@@ -34,8 +43,21 @@ public class SsdpWorker implements Runnable {
                 DatagramPacket response = new DatagramPacket(buf, buf.length);
                 try {
                     socket.receive(response);
-                    System.out.println("SSDP response from " + response.getAddress());
-                    // TODO: Parse response headers (LOCATION, ST, USN, SERVER)
+                    String resp = new String(response.getData(), 0, response.getLength());
+                    // Minimal parse: get LOCATION and SERVER headers
+                    String location = extractHeader(resp, "LOCATION");
+                    String server = extractHeader(resp, "SERVER");
+                    Device device = new Device(
+                        response.getAddress().getHostAddress(),
+                        Collections.singletonList(response.getAddress()),
+                        null
+                    );
+                    device.addService(new Service(
+                        "SSDP",
+                        Service.Protocol.SSDP,
+                        "LOCATION: " + location + ", SERVER: " + server
+                    ));
+                    registry.addOrUpdateDevice(device);
                 } catch (SocketTimeoutException e) {
                     // Timeout, continue
                 }
@@ -43,6 +65,15 @@ public class SsdpWorker implements Runnable {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    private String extractHeader(String response, String header) {
+        for (String line : response.split("\r?\n")) {
+            if (line.toUpperCase().startsWith(header + ":")) {
+                return line.substring(header.length() + 1).trim();
+            }
+        }
+        return null;
     }
 
     private byte[] buildSsdpQuery() {
