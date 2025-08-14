@@ -1,0 +1,31 @@
+plugins {
+    id 'application'
+    id 'org.openjfx.javafxplugin' version '0.1.0'
+}
+
+group = 'com.example'
+version = '1.0-SNAPSHOT'
+
+repositories {
+    mavenCentral()
+    maven { url 'https://jcenter.bintray.com/' }
+}
+
+dependencies {
+    // JavaFX dependencies are managed by the plugin
+    implementation 'org.jmdns:jmdns:3.5.8'
+}
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+application {
+    mainClass = 'com.example.Main'
+}
+
+javafx {
+    version = '21.0.3'
+    modules = [ 'javafx.controls' ]
+}
