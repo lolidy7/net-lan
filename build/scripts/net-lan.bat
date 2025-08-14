@@ -72,7 +72,7 @@ set CLASSPATH=%APP_HOME%\lib\net-lan-1.0-SNAPSHOT.jar;%APP_HOME%\lib\jmdns-3.5.8
 
 
 @rem Execute net-lan
-"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %NET_LAN_OPTS%  -classpath "%CLASSPATH%" com.example.Main %*
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %NET_LAN_OPTS%  -classpath "%CLASSPATH%" app.ui.MainApp %*
 
 :end
 @rem End local scope for the variables with windows NT shell
