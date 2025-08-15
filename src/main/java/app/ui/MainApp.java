@@ -1,6 +1,7 @@
 package app.ui;
 
 import app.discovery.DiscoveryManager;
+import app.discovery.NameResolver;
 import app.util.NetUtil;
 import app.model.Device;
 import app.model.Service;
@@ -25,6 +26,7 @@ public class MainApp extends Application {
     private final Label statusLabel = new Label("Idle");
     private final ObservableList<NetUtil.InterfaceInfo> interfaces = FXCollections.observableArrayList();
     private final ComboBox<NetUtil.InterfaceInfo> interfaceCombo = new ComboBox<>(interfaces);
+    private final java.util.Map<String, NameResolver.NameResult> nameResults = new java.util.concurrent.ConcurrentHashMap<>();
 
     @Override
     public void start(Stage primaryStage) {
@@ -34,7 +36,13 @@ public class MainApp extends Application {
         }
         TableView<Device> table = new TableView<>(deviceList);
     TableColumn<Device, String> nameCol = new TableColumn<>("Name");
-    nameCol.setCellValueFactory(data -> new javafx.beans.property.SimpleStringProperty(data.getValue().getName()));
+    nameCol.setCellValueFactory(data -> {
+        String name = data.getValue().getName();
+        if (name == null || name.isEmpty()) {
+            return new javafx.beans.property.SimpleStringProperty("Unknown");
+        }
+        return new javafx.beans.property.SimpleStringProperty(name);
+    });
     TableColumn<Device, String> ipCol = new TableColumn<>("IP");
     ipCol.setCellValueFactory(data -> new javafx.beans.property.SimpleStringProperty(
         data.getValue().getIpAddresses().isEmpty() ? "" : data.getValue().getIpAddresses().get(0).getHostAddress()
@@ -63,16 +71,68 @@ public class MainApp extends Application {
         HBox toolbar = new HBox(10, new Label("Interface:"), interfaceCombo, refreshBtn);
         toolbar.setPadding(new Insets(10));
 
+        // Details pane
+        VBox detailsPane = new VBox(5);
+        detailsPane.setPadding(new Insets(10));
+        Label detailsLabel = new Label("Select a device for details");
+        detailsPane.getChildren().add(detailsLabel);
+        table.getSelectionModel().selectedItemProperty().addListener((obs, oldV, dev) -> {
+            if (dev == null) {
+                detailsLabel.setText("Select a device for details");
+            } else {
+                String ip = dev.getIpAddresses().isEmpty() ? "?" : dev.getIpAddresses().get(0).getHostAddress();
+                NameResolver.NameResult nr = nameResults.get(ip);
+                StringBuilder sb = new StringBuilder();
+                sb.append("Best name: ").append(dev.getName() == null ? "" : dev.getName()).append("\n");
+                if (nr != null) {
+                    sb.append("Source: ").append(nr.source).append("\n");
+                    sb.append("Confidence: ").append(nr.confidence).append("\n");
+                }
+                // All candidates (for now, just best)
+                sb.append("All candidates:\n");
+                if (nr != null) {
+                    sb.append("- ").append(nr.name).append(" (method: ").append(nr.source).append(", confidence: ").append(nr.confidence).append(")\n");
+                }
+                detailsLabel.setText(sb.toString());
+            }
+        });
+
         BorderPane root = new BorderPane();
         root.setTop(toolbar);
         root.setCenter(table);
         root.setBottom(statusLabel);
+        root.setRight(detailsPane);
         BorderPane.setMargin(statusLabel, new Insets(5));
 
-        Scene scene = new Scene(root, 700, 400);
+        Scene scene = new Scene(root, 900, 400);
         primaryStage.setTitle("LAN Device Scanner");
         primaryStage.setScene(scene);
         primaryStage.show();
+
+        // Subscribe to name updates
+        discoveryManager.getRegistry().setDiscoveryManager(discoveryManager);
+        if (discoveryManager != null) {
+            try {
+                java.lang.reflect.Field f = discoveryManager.getClass().getDeclaredField("nameResolver");
+                f.setAccessible(true);
+                NameResolver nr = (NameResolver)f.get(discoveryManager);
+                if (nr != null) {
+                    nr.setOnNameUpdated((ip, result) -> Platform.runLater(() -> {
+                        nameResults.put(ip.getHostAddress(), result);
+                        for (Device d : deviceList) {
+                            if (!d.getIpAddresses().isEmpty() && d.getIpAddresses().get(0).equals(ip)) {
+                                d.setName(result.name);
+                                // Highlight row (fade)
+                                int idx = deviceList.indexOf(d);
+                                table.getSelectionModel().clearSelection();
+                                table.getSelectionModel().select(idx);
+                                // Could add a fade animation here if desired
+                            }
+                        }
+                    }));
+                }
+            } catch (Exception ignored) {}
+        }
 
         triggerScan();
     }

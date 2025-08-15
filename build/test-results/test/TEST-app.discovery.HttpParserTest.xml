@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.discovery.HttpParserTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2025-08-14T15:28:23" hostname="mynameishomie-OptiPlex-9020" time="0.018">
+  <properties/>
+  <testcase name="testTitleParsing()" classname="app.discovery.HttpParserTest" time="0.015"/>
+  <testcase name="testRejectGenericTitles()" classname="app.discovery.HttpParserTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

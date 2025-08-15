@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.discovery.NameResolverTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2025-08-14T15:28:23" hostname="mynameishomie-OptiPlex-9020" time="0.012">
+  <properties/>
+  <testcase name="testCancellation()" classname="app.discovery.NameResolverTest" time="0.008"/>
+  <testcase name="testPickBetterConfidence()" classname="app.discovery.NameResolverTest" time="0.001"/>
+  <testcase name="testPickBetterReadability()" classname="app.discovery.NameResolverTest" time="0.001"/>
+  <system-out><![CDATA[[NAME] 127.0.0.1 queued
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

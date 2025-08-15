@@ -1,0 +1,164 @@
+Sweet — here’s a **copy-paste, step-by-step prompt** for your agent to **move all scanning to Python** and make the **JavaFX app a thin viewer**. It also tells the agent what Java files/deps to delete.
+
+---
+
+# Migration Plan — Python-Only Scanner + JavaFX Viewer
+
+## Goal
+- **Python service** does **all** discovery (IPs, names, services, vendors).  
+- **JavaFX app** only **fetches and displays** data from Python.  
+- Remove Java-side scanners and their dependencies.
+
+---
+
+## Part A — Python Service (FastAPI, async)
+
+### A1) New project
+- Create `scanner_py/` with:
+  - `app/__init__.py`
+  - `app/main.py` (FastAPI entry)
+  - `app/manager.py` (ScanManager: lifecycle, registry, TTL)
+  - `app/models.py` (Pydantic models)
+  - `app/scanners/` modules:
+    - `arp_ping.py` (ARP+ping sweep)
+    - `mdns.py` (mDNS/zeroconf)
+    - `ssdp.py` (UPnP/SSDP)
+    - `nbns.py` (NetBIOS Node Status)
+    - `http_banner.py` (HTTP/HTTPS title + Server)
+    - `tls_cn.py` (TLS CN/SAN probe)
+    - `rtsp.py` (RTSP OPTIONS banner)
+    - `snmp.py` (optional sysName)
+  - `requirements.txt`
+  - `README.md`
+
+### A2) Dependencies (`requirements.txt`)
+```
+fastapi
+uvicorn[standard]
+httpx
+beautifulsoup4
+zeroconf
+aiossdp
+impacket
+dnspython
+pysnmp
+netifaces
+```
+
+### A3) Device JSON schema (contract with Java)
+```json
+{
+  "id": "string",
+  "ip": "192.168.1.10",
+  "mac": "AA:BB:CC:DD:EE:FF",
+  "vendor": "Apple Inc.",
+  "name": "Living Room TV",
+  "nameSource": "ssdp|mdns|nbns|rdns|http|tls|rtsp|snmp|unknown",
+  "confidence": "high|medium|low",
+  "services": [
+    {"proto":"mdns","type":"_airplay._tcp","port":7000,"info":{"fn":"Apple TV"}},
+    {"proto":"ssdp","st":"urn:schemas-upnp-org:device:MediaRenderer:1","location":"http://.../desc.xml"}
+  ],
+  "firstSeen": "iso-8601",
+  "lastSeen": "iso-8601",
+  "status": "ONLINE|STALE|REMOVED"
+}
+```
+
+### A4) API endpoints
+- `GET  /health`
+- `GET  /interfaces`
+- `POST /scan/start`
+- `POST /scan/stop`
+- `GET  /devices`
+- `GET  /devices/stream` (optional)
+- `POST /resolve` (optional)
+
+### A5) ScanManager behavior
+- Maintains registry with TTLs
+- Async tasks per method
+- Merge by IP, MAC
+- Keep best `name` by confidence
+
+### A6) Start command
+```
+uvicorn app.main:api --host 127.0.0.1 --port 8787 --reload
+```
+
+---
+
+## Part B — JavaFX Viewer (client only)
+
+### B1) Remove Java scanning code (delete files)
+- Delete `app.discovery.*`, `MdnsWorker`, `SsdpWorker`, etc.
+
+### B2) Clean Gradle dependencies
+- Remove: jmdns, cling
+- Keep: JavaFX, Jackson
+
+### B3) HTTP client & DTOs
+- Implement `PythonClient` for `/devices`, `/scan/start`, `/scan/stop`
+
+### B4) UI wiring
+- Add settings for Python base URL
+- TableView for device list
+
+### B5) Data refresh
+- Poll `/devices` every 2s or SSE
+
+### B6) Error handling
+- Show banner when Python offline
+
+### B7) Console diagnostics
+- Log API calls and device diffs
+
+---
+
+## Part C — Deleting leftovers & renaming
+
+### C1) Delete files/dirs
+- `/core/src/.../discovery/**`
+- `/core/src/.../network/**`
+- `/core/src/.../NameResolver*.java`
+- `/core/src/.../DeviceRegistry*.java`
+
+### C2) Gradle cleanup
+- Remove discovery libs
+
+### C3) Rename models
+- Match Python schema exactly
+
+---
+
+## Part D — Start/Stop contract
+
+### `POST /scan/start`
+```json
+{
+  "interface": "en0",
+  "subnet": "192.168.1.0/24",
+  "methods": { "arp": true, "mdns": true, "ssdp": true, "nbns": true, "http": true, "tls": true, "rtsp": true, "snmp": false },
+  "limits": { "overallMsPerIp": 2500, "perMethodMs": 700, "concurrency": 8 }
+}
+```
+
+### `GET /devices`
+```json
+{ "devices": [ /* Device list */ ], "ts": "2025-08-14T12:34:56Z" }
+```
+
+---
+
+## Part E — Acceptance Criteria
+1. Python service running → JavaFX shows interfaces, devices
+2. Friendly names appear
+3. Stop halts discovery
+4. Handles offline service gracefully
+5. No Java discovery code remains
+
+---
+
+## Part F — Stretch goals
+- /export endpoint
+- /device/{id} endpoint
+- Package Python as single exe
